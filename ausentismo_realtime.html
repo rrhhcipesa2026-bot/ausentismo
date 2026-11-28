@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de Ausencias - CIPESA, TRATAR, ASITEC</title>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app.compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database.compat.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #f5f5f5 0%, #eeeeee 100%);
+            min-height: 100vh;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #d32f2f 0%, #c62828 100%);
+            color: white;
+            padding: 30px 20px;
+            text-align: center;
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .header h1 {
+            font-size: 32px;
+            font-weight: bold;
+            margin: 0;
+        }
+
+        .header .sync-status {
+            font-size: 12px;
+            margin-top: 10px;
+            opacity: 0.9;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 30px auto;
+            padding: 0 20px;
+        }
+
+        .alert {
+            padding: 15px 20px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            display: none;
+            font-weight: 500;
+            animation: slideIn 0.3s ease-out;
+        }
+
+        .alert.show {
+            display: block;
+        }
+
+        .alert-error {
+            background-color: #d32f2f;
+            color: white;
+        }
+
+        .alert-success {
+            background-color: #4caf50;
+            color: white;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateY(-20px);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        /* ESTADÍSTICAS */
+        .stats-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 25px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            border-left: 5px solid #d32f2f;
+            transition: transform 0.3s ease;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+        }
+
+        .stat-card h3 {
+            color: #666;
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .stat-card .value {
+            color: #d32f2f;
+            font-size: 36px;
+            font-weight: bold;
+            line-height: 1;
+        }
+
+        .stat-card .subtitle {
+            color: #999;
+            font-size: 12px;
+            margin-top: 10px;
+        }
+
+        /* FORMULARIO */
+        .form-section {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            margin-bottom: 30px;
+        }
+
+        .form-section h2 {
+            color: #d32f2f;
+            margin-bottom: 25px;
+            font-size: 24px;
+            border-bottom: 3px solid #d32f2f;
+            padding-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .form-row.full {
+            grid-template-columns: 1fr;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .form-group label {
+            color: #333;
+            font-weight: 600;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        .form-group input,
+        .form-group select,
+        .form-group textarea {
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+            font-family: Arial, sans-serif;
+            transition: border-color 0.3s ease;
+        }
+
+        .form-group input:focus,
+        .form-group select:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: #d32f2f;
+            box-shadow: 0 0 0 3px rgba(211, 47, 47, 0.1);
+        }
+
+        .form-group textarea {
+            resize: vertical;
+            min-height: 100px;
+        }
+
+        .button-group {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-top: 25px;
+        }
+
+        button {
+            padding: 14px 20px;
+            border: none;
+            border-radius: 4px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .btn-guardar {
+            background: linear-gradient(135deg, #d32f2f 0%, #c62828 100%);
+            color: white;
+        }
+
+        .btn-guardar:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(211, 47, 47, 0.3);
+        }
+
+        .btn-excel {
+            background: linear-gradient(135deg, #4caf50 0%, #45a049 100%);
+            color: white;
+        }
+
+        .btn-excel:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(76, 175, 80, 0.3);
+        }
+
+        .btn-limpiar {
+            background: linear-gradient(135deg, #757575 0%, #616161 100%);
+            color: white;
+        }
+
+        .btn-limpiar:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(117, 117, 117, 0.3);
+        }
+
+        .btn-editar {
+            background-color: #2196F3;
+            color: white;
+            padding: 8px 12px;
+            font-size: 12px;
+            margin: 2px;
+        }
+
+        .btn-editar:hover {
+            background-color: #1976D2;
+        }
+
+        .btn-eliminar {
+            background-color: #f44336;
+            color: white;
+            padding: 8px 12px;
+            font-size: 12px;
+            margin: 2px;
+        }
+
+        .btn-eliminar:hover {
+            background-color: #d32f2f;
+        }
+
+        /* TABLA */
+        .table-section {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            overflow-x: auto;
+        }
+
+        .table-section h2 {
+            color: #d32f2f;
+            margin-bottom: 25px;
+            font-size: 24px;
+            border-bottom: 3px solid #d32f2f;
+            padding-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        table th {
+            background: linear-gradient(135deg, #d32f2f 0%, #c62828 100%);
+            color: white;
+            padding: 15px;
+            text-align: left;
+            font-weight: 600;
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        table td {
+            padding: 12px 15px;
+            border-bottom: 1px solid #eee;
+            font-size: 14px;
+        }
+
+        table tbody tr {
+            transition: background-color 0.3s ease;
+        }
+
+        table tbody tr:hover {
+            background-color: #f5f5f5;
+        }
+
+        .empty-message {
+            text-align: center;
+            padding: 40px;
+            color: #999;
+            font-size: 16px;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #d32f2f;
+            font-weight: bold;
+        }
+
+        /* MODAL */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .modal.show {
+            display: flex;
+        }
+
+        .modal-content {
+            background-color: white;
+            padding: 30px;
+            border-radius: 8px;
+            max-width: 600px;
+            width: 100%;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        .modal-content h2 {
+            color: #d32f2f;
+            margin-bottom: 25px;
+            font-size: 22px;
+            border-bottom: 3px solid #d32f2f;
+            padding-bottom: 15px;
+        }
+
+        .modal-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 25px;
+        }
+
+        .modal-buttons button {
+            flex: 1;
+        }
+
+        .btn-cancelar {
+            background: linear-gradient(135deg, #757575 0%, #616161 100%);
+            color: white;
+        }
+
+        .btn-cancelar:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(117, 117, 117, 0.3);
+        }
+
+        .btn-guardar-modal {
+            background: linear-gradient(135deg, #d32f2f 0%, #c62828 100%);
+            color: white;
+        }
+
+        .btn-guardar-modal:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(211, 47, 47, 0.3);
+        }
+
+        .sync-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background-color: #4caf50;
+            margin-right: 5px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.5;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🏢 Gestión de ausencias para CIPESA, TRATAR y ASITEC</h1>
+        <div class="sync-status">
+            <span class="sync-indicator"></span>
+            <span id="syncStatus">🔄 Sincronizando en tiempo real...</span>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="alert alert-error" id="errorAlert"></div>
+        <div class="alert alert-success" id="successAlert"></div>
+        <div class="loading" id="loadingDiv" style="display: none;">⏳ Cargando datos...</div>
+
+        <!-- DASHBOARD - ESTADÍSTICAS -->
+        <div class="stats-container" id="statsContainer"></div>
+
+        <!-- FORMULARIO REGISTRAR -->
+        <div class="form-section">
+            <h2>➕ Registrar Nueva Ausencia</h2>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="empresa">Empresa *</label>
+                    <select id="empresa" required>
+                        <option value="">Selecciona empresa</option>
+                        <option value="CIPESA">CIPESA</option>
+                        <option value="TRATAR">TRATAR</option>
+                        <option value="ASITEC">ASITEC</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="nombre">Nombre del Empleado *</label>
+                    <input type="text" id="nombre" placeholder="Ej: Juan Pérez" required>
+                </div>
+                <div class="form-group">
+                    <label for="dni">DNI *</label>
+                    <input type="text" id="dni" placeholder="Ej: 12345678" required>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="area">Área</label>
+                    <input type="text" id="area" placeholder="Ej: RRHH">
+                </div>
+                <div class="form-group">
+                    <label for="puesto">Puesto</label>
+                    <input type="text" id="puesto" placeholder="Ej: Gerente">
+                </div>
+                <div class="form-group">
+                    <label for="tipo">Tipo de Ausencia *</label>
+                    <select id="tipo" required>
+                        <option value="">Selecciona tipo</option>
+                        <option value="Enfermedad">Enfermedad</option>
+                        <option value="Permiso">Permiso</option>
+                        <option value="Vacaciones">Vacaciones</option>
+                        <option value="Inasistencia">Inasistencia</option>
+                        <option value="Licencia">Licencia</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-row full">
+                <div class="form-group">
+                    <label for="motivo">Motivo de la Ausencia</label>
+                    <textarea id="motivo" placeholder="Describe el motivo de la ausencia..."></textarea>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="fechaInicio">Fecha de Inicio *</label>
+                    <input type="date" id="fechaInicio" required>
+                </div>
+                <div class="form-group">
+                    <label for="fechaFin">Fecha de Fin *</label>
+                    <input type="date" id="fechaFin" required>
+                </div>
+            </div>
+
+            <div class="button-group">
+                <button class="btn-guardar" onclick="agregarAusencia()">💾 Guardar</button>
+                <button class="btn-excel" onclick="exportarExcel()">📊 Exportar Excel</button>
+                <button class="btn-limpiar" onclick="limpiarFormulario()">🗑️ Limpiar</button>
+            </div>
+        </div>
+
+        <!-- TABLA DE REGISTROS -->
+        <div class="table-section">
+            <h2>📋 Ausencias Registradas</h2>
+            <table id="tablaAusencias">
+                <thead>
+                    <tr>
+                        <th>Empresa</th>
+                        <th>Nombre</th>
+                        <th>DNI</th>
+                        <th>Área</th>
+                        <th>Puesto</th>
+                        <th>Tipo</th>
+                        <th>Desde</th>
+                        <th>Hasta</th>
+                        <th>Motivo</th>
+                        <th style="width: 150px;">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody id="tablaCuerpo">
+                    <tr><td colspan="10" class="empty-message">📭 No hay registros. ¡Agrega uno nuevo!</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- MODAL EDITAR -->
+    <div class="modal" id="modalEditar">
+        <div class="modal-content">
+            <h2>✏️ Editar Ausencia</h2>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="editEmpresa">Empresa *</label>
+                    <select id="editEmpresa" required>
+                        <option value="CIPESA">CIPESA</option>
+                        <option value="TRATAR">TRATAR</option>
+                        <option value="ASITEC">ASITEC</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="editNombre">Nombre *</label>
+                    <input type="text" id="editNombre" required>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="editDNI">DNI *</label>
+                    <input type="text" id="editDNI" required>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="editArea">Área</label>
+                    <input type="text" id="editArea">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="editPuesto">Puesto</label>
+                    <input type="text" id="editPuesto">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="editTipo">Tipo *</label>
+                    <select id="editTipo" required>
+                        <option value="Enfermedad">Enfermedad</option>
+                        <option value="Permiso">Permiso</option>
+                        <option value="Vacaciones">Vacaciones</option>
+                        <option value="Inasistencia">Inasistencia</option>
+                        <option value="Licencia">Licencia</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-row full">
+                <div class="form-group">
+                    <label for="editMotivo">Motivo</label>
+                    <textarea id="editMotivo"></textarea>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="editFechaInicio">Fecha Inicio *</label>
+                    <input type="date" id="editFechaInicio" required>
+                </div>
+                <div class="form-group">
+                    <label for="editFechaFin">Fecha Fin *</label>
+                    <input type="date" id="editFechaFin" required>
+                </div>
+            </div>
+
+            <div class="modal-buttons">
+                <button class="btn-cancelar" onclick="cerrarModal()">❌ Cancelar</button>
+                <button class="btn-guardar-modal" onclick="guardarEdicion()">💾 Guardar Cambios</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // CONFIGURACIÓN FIREBASE
+        const firebaseConfig = {
+            apiKey: "AIzaSyBXjWgbBsk1wk54XiEVBtD0VW2Dxt-zNGg",
+            authDomain: "ausentismo-27bad.firebaseapp.com",
+            projectId: "ausentismo-27bad",
+            databaseURL: "https://ausentismo-27bad-default-rtdb.firebaseio.com",
+            storageBucket: "ausentismo-27bad.appspot.com",
+            messagingSenderId: "975938845726",
+            appId: "1:975938845726:web:c16f0a55ef4db4b911820f"
+        };
+
+        // Inicializar Firebase
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let registros = {};
+        let editandoId = null;
+
+        // CARGAR DATOS EN TIEMPO REAL
+        function cargarDatosRealtime() {
+            document.getElementById('loadingDiv').style.display = 'block';
+
+            db.ref('ausencias').on('value', (snapshot) => {
+                registros = snapshot.val() || {};
+                mostrarTabla();
+                actualizarDashboard();
+                document.getElementById('loadingDiv').style.display = 'none';
+                document.getElementById('syncStatus').textContent = '✅ Sincronizado';
+            }, (error) => {
+                mostrarError('❌ Error al conectar: ' + error.message);
+                document.getElementById('syncStatus').textContent = '❌ Error de conexión';
+            });
+        }
+
+        // AGREGAR AUSENCIA
+        function agregarAusencia() {
+            const empresa = document.getElementById('empresa').value;
+            const nombre = document.getElementById('nombre').value;
+            const dni = document.getElementById('dni').value;
+            const area = document.getElementById('area').value;
+            const puesto = document.getElementById('puesto').value;
+            const tipo = document.getElementById('tipo').value;
+            const motivo = document.getElementById('motivo').value;
+            const fechaInicio = document.getElementById('fechaInicio').value;
+            const fechaFin = document.getElementById('fechaFin').value;
+
+            if (!empresa || !nombre || !dni || !tipo || !fechaInicio || !fechaFin) {
+                mostrarError('⚠️ Completa todos los campos requeridos (*)');
+                return;
+            }
+
+            const nuevoId = db.ref('ausencias').push().key;
+            const nuevoRegistro = {
+                id: nuevoId,
+                empresa,
+                nombre,
+                dni,
+                area,
+                puesto,
+                tipo,
+                motivo,
+                fechaInicio,
+                fechaFin,
+                timestamp: Date.now()
+            };
+
+            db.ref('ausencias/' + nuevoId).set(nuevoRegistro).then(() => {
+                limpiarFormulario();
+                mostrarExito('✅ Ausencia registrada correctamente');
+            }).catch(error => {
+                mostrarError('❌ Error: ' + error.message);
+            });
+        }
+
+        // MOSTRAR TABLA
+        function mostrarTabla() {
+            const tbody = document.getElementById('tablaCuerpo');
+
+            if (!registros || Object.keys(registros).length === 0) {
+                tbody.innerHTML = '<tr><td colspan="10" class="empty-message">📭 No hay registros. ¡Agrega uno nuevo!</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = Object.values(registros).map(reg => `
+                <tr>
+                    <td><strong>${reg.empresa}</strong></td>
+                    <td>${reg.nombre}</td>
+                    <td>${reg.dni}</td>
+                    <td>${reg.area}</td>
+                    <td>${reg.puesto}</td>
+                    <td>${reg.tipo}</td>
+                    <td>${reg.fechaInicio}</td>
+                    <td>${reg.fechaFin}</td>
+                    <td>${reg.motivo}</td>
+                    <td>
+                        <button class="btn-editar" onclick="abrirModalEditar('${reg.id}')">✏️ Editar</button>
+                        <button class="btn-eliminar" onclick="eliminarRegistro('${reg.id}')">🗑️ Eliminar</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // DASHBOARD
+        function actualizarDashboard() {
+            const totalAusencias = Object.keys(registros).length;
+            const empleadosUnicos = new Set(Object.values(registros).map(r => r.dni)).size;
+            const promedioDias = totalAusencias > 0 ? (totalAusencias / empleadosUnicos).toFixed(1) : 0;
+
+            const statsHTML = `
+                <div class="stat-card">
+                    <h3>📊 Total de Ausencias</h3>
+                    <div class="value">${totalAusencias}</div>
+                    <div class="subtitle">registros totales</div>
+                </div>
+                <div class="stat-card">
+                    <h3>👥 Empleados Únicos</h3>
+                    <div class="value">${empleadosUnicos}</div>
+                    <div class="subtitle">con ausencias</div>
+                </div>
+                <div class="stat-card">
+                    <h3>📈 Promedio por Empleado</h3>
+                    <div class="value">${promedioDias}</div>
+                    <div class="subtitle">ausencias/empleado</div>
+                </div>
+            `;
+
+            document.getElementById('statsContainer').innerHTML = statsHTML;
+        }
+
+        // ABRIR MODAL EDITAR
+        function abrirModalEditar(id) {
+            const registro = registros[id];
+            if (!registro) {
+                mostrarError('❌ Registro no encontrado');
+                return;
+            }
+
+            editandoId = id;
+            document.getElementById('editEmpresa').value = registro.empresa;
+            document.getElementById('editNombre').value = registro.nombre;
+            document.getElementById('editDNI').value = registro.dni;
+            document.getElementById('editArea').value = registro.area;
+            document.getElementById('editPuesto').value = registro.puesto;
+            document.getElementById('editTipo').value = registro.tipo;
+            document.getElementById('editMotivo').value = registro.motivo;
+            document.getElementById('editFechaInicio').value = registro.fechaInicio;
+            document.getElementById('editFechaFin').value = registro.fechaFin;
+
+            document.getElementById('modalEditar').classList.add('show');
+        }
+
+        // GUARDAR EDICIÓN
+        function guardarEdicion() {
+            if (!editandoId) return;
+
+            const datosActualizados = {
+                id: editandoId,
+                empresa: document.getElementById('editEmpresa').value,
+                nombre: document.getElementById('editNombre').value,
+                dni: document.getElementById('editDNI').value,
+                area: document.getElementById('editArea').value,
+                puesto: document.getElementById('editPuesto').value,
+                tipo: document.getElementById('editTipo').value,
+                motivo: document.getElementById('editMotivo').value,
+                fechaInicio: document.getElementById('editFechaInicio').value,
+                fechaFin: document.getElementById('editFechaFin').value,
+                timestamp: registros[editandoId].timestamp
+            };
+
+            db.ref('ausencias/' + editandoId).set(datosActualizados).then(() => {
+                cerrarModal();
+                mostrarExito('✅ Registro actualizado correctamente');
+            }).catch(error => {
+                mostrarError('❌ Error: ' + error.message);
+            });
+        }
+
+        // ELIMINAR REGISTRO
+        function eliminarRegistro(id) {
+            if (!confirm('¿Estás seguro de que deseas eliminar este registro?')) return;
+
+            db.ref('ausencias/' + id).remove().then(() => {
+                mostrarExito('✅ Registro eliminado correctamente');
+            }).catch(error => {
+                mostrarError('❌ Error: ' + error.message);
+            });
+        }
+
+        // CERRAR MODAL
+        function cerrarModal() {
+            document.getElementById('modalEditar').classList.remove('show');
+            editandoId = null;
+        }
+
+        // LIMPIAR FORMULARIO
+        function limpiarFormulario() {
+            document.getElementById('empresa').value = '';
+            document.getElementById('nombre').value = '';
+            document.getElementById('dni').value = '';
+            document.getElementById('area').value = '';
+            document.getElementById('puesto').value = '';
+            document.getElementById('tipo').value = '';
+            document.getElementById('motivo').value = '';
+            document.getElementById('fechaInicio').value = '';
+            document.getElementById('fechaFin').value = '';
+        }
+
+        // EXPORTAR EXCEL
+        function exportarExcel() {
+            const tabla = document.getElementById('tablaAusencias');
+            const ws = XLSX.utils.table_to_sheet(tabla);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Ausencias');
+            XLSX.writeFile(wb, 'ausencias_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+        }
+
+        // MOSTRAR ERROR
+        function mostrarError(mensaje) {
+            const alert = document.getElementById('errorAlert');
+            alert.textContent = mensaje;
+            alert.classList.add('show');
+            setTimeout(() => alert.classList.remove('show'), 5000);
+        }
+
+        // MOSTRAR ÉXITO
+        function mostrarExito(mensaje) {
+            const alert = document.getElementById('successAlert');
+            alert.textContent = mensaje;
+            alert.classList.add('show');
+            setTimeout(() => alert.classList.remove('show'), 3000);
+        }
+
+        // CERRAR MODAL AL HACER CLICK AFUERA
+        window.onclick = function(event) {
+            const modal = document.getElementById('modalEditar');
+            if (event.target == modal) {
+                cerrarModal();
+            }
+        }
+
+        // INICIALIZAR
+        cargarDatosRealtime();
+    </script>
+</body>
+</html>
